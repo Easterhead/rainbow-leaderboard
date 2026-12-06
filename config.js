@@ -5,9 +5,8 @@
 const config = {
   
   // Wattpad chapter details
-  chapterId: "1647198204",
-  chapterUrl: "https://www.wattpad.com/1647198204-rainbow-bookclub-august-2026",
-    
+  chapterId: "1675619418",
+  chapterUrl: "https://www.wattpad.com/1675619418-rainbow-bookclub-december-2026",
   // Refresh interval in milliseconds (10 minutes)
   refreshInterval: 10 * 60 * 1000
 };

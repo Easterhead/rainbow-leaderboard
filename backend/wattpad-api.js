@@ -86,6 +86,22 @@ function createLeaderboard(commentsWithPoints) {
     .sort((a, b) => b.points - a.points);
 }
 
+async function fetchCommentPages(url) {
+  const comments = [];
+  let after;
+
+  do {
+    const params = { limit: 100 };
+    if (after) params.after = after;
+
+    const response = await axios.get(url, { params });
+    comments.push(...response.data.comments);
+    after = response.data.pagination?.after?.resourceId;
+  } while (after);
+
+  return comments;
+}
+
 /**
  * Fetches all replies and returns a combined list of original comments and replies
  * @param {Array} comments - Array of original comment objects
@@ -111,11 +127,11 @@ async function fetchAllRepliesAndReturnAllComments(comments) {
       console.log(`Fetching replies for comment by ${comment.name} (${comment.replyCount} replies)`);
       
       const repliesUrl = `https://www.wattpad.com/v5/comments/namespaces/comments/resources/${comment.commentId}/comments`;
-      const repliesResponse = await axios.get(repliesUrl);
+      const replyComments = await fetchCommentPages(repliesUrl);
       
-      if (repliesResponse.data && repliesResponse.data.comments) {
+      if (replyComments.length > 0) {
         // Process each reply
-        const replies = repliesResponse.data.comments.map(reply => {
+        const replies = replyComments.map(reply => {
           return {
             name: reply.user.name,
             avatar: reply.user.avatar,
@@ -151,13 +167,13 @@ async function fetchAllRepliesAndReturnAllComments(comments) {
  * sorted by points in descending order
  */
 async function fetchWattpadData() {
-  const url = `https://www.wattpad.com/v5/comments/namespaces/parts/resources/${config.chapterId}/comments?limit=1000`;
+  const url = `https://www.wattpad.com/v5/comments/namespaces/parts/resources/${config.chapterId}/comments`;
   
   try {
-    const response = await axios.get(url);
+    const comments = await fetchCommentPages(url);
     
     // Extract the fields we want from each comment
-    const simplifiedComments = response.data.comments.map(comment => {
+    const simplifiedComments = comments.map(comment => {
       return {
         name: comment.user.name,
         avatar: comment.user.avatar,
@@ -185,7 +201,7 @@ async function fetchWattpadData() {
     return leaderboard;
   } catch (error) {
     console.error('Error:', error.message);
-    return [];
+    throw error;
   }
 }
 

@@ -4,7 +4,7 @@
  */
 window.client_config = {
   // Dates/content
-  currentMonth: "August",
+  currentMonth: "December",
   currentYear: "2026",
 
   // API endpoints

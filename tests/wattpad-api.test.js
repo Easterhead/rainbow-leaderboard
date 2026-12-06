@@ -1,6 +1,28 @@
-const { parsePointsFromText } = require('../backend/wattpad-api');
+const axios = require('axios');
+const config = require('../config');
+const {
+  parsePointsFromText,
+  fetchWattpadData,
+  fetchAllRepliesAndReturnAllComments
+} = require('../backend/wattpad-api');
+
+jest.mock('axios');
+
+const weeklyComment = `@workingtired "the final edit" ch17 (rainbow 6pt) = 3
+@mygoodbones "arjun and Teddy" ch15,16 (mods 4pt) = 8
+
+Total = 11
+
+@dawneverlywrites you can use my first log as an example if how to track your reads. some people log weekly and some wait until the end of the month and add all of their reads in one comment. I do mine weekly so they I don't forget`;
 
 describe('parsePointsFromText', () => {
+  test('should capture Total = 11 in a weekly reading log', () => {
+    expect(parsePointsFromText(weeklyComment)).toEqual({
+      maxPoints: 11,
+      pointsFound: true
+    });
+  });
+
   test('should find a single points value', () => {
     const text = 'User has 42 points';
     
@@ -8,6 +30,80 @@ describe('parsePointsFromText', () => {
     
     expect(result.pointsFound).toBe(true);
     expect(result.maxPoints).toBe(42);
+  });
+
+  describe('Wattpad comment fetching', () => {
+    beforeEach(() => {
+      axios.get.mockReset();
+    });
+
+    test('should use the supported page limit and include comments from subsequent pages', async () => {
+      const url = `https://www.wattpad.com/v5/comments/namespaces/parts/resources/${config.chapterId}/comments`;
+      axios.get.mockImplementation(async (requestUrl, options) => {
+        if (!options || options.params.limit !== 100) {
+          throw new Error('Wattpad requires a page limit of at most 100');
+        }
+        if (!options.params.after) {
+          return {
+            data: {
+              comments: [],
+              pagination: { after: { namespace: 'comments', resourceId: 'next-page' } }
+            }
+          };
+        }
+        return {
+          data: {
+            comments: [{
+              user: { name: 'pixelmum', avatar: 'avatar-url' },
+              text: weeklyComment,
+              commentId: { resourceId: 'weekly-log' },
+              replyCount: 0
+            }],
+            pagination: {}
+          }
+        };
+      });
+
+      await expect(fetchWattpadData()).resolves.toEqual([
+        { name: 'pixelmum', avatar: 'avatar-url', points: 11 }
+      ]);
+      expect(axios.get).toHaveBeenNthCalledWith(1, url, { params: { limit: 100 } });
+      expect(axios.get).toHaveBeenNthCalledWith(2, url, {
+        params: { limit: 100, after: 'next-page' }
+      });
+      expect(axios.get).toHaveBeenCalledTimes(2);
+    });
+
+    test('should fetch subsequent reply pages', async () => {
+      const comment = { name: 'reader', text: 'Reading log', commentId: 'parent', replyCount: 2 };
+      const reply = {
+        user: { name: 'pixelmum', avatar: 'avatar-url' },
+        text: weeklyComment,
+        commentId: { resourceId: 'reply' }
+      };
+      axios.get
+        .mockResolvedValueOnce({
+          data: { comments: [], pagination: { after: { resourceId: 'next-replies' } } }
+        })
+        .mockResolvedValueOnce({ data: { comments: [reply], pagination: {} } });
+
+      const comments = await fetchAllRepliesAndReturnAllComments([comment]);
+
+      expect(comments).toEqual([comment, expect.objectContaining({
+        name: 'pixelmum', text: weeklyComment, isReply: true, parentComment: 'parent'
+      })]);
+      expect(axios.get).toHaveBeenNthCalledWith(2,
+        'https://www.wattpad.com/v5/comments/namespaces/comments/resources/parent/comments',
+        { params: { limit: 100, after: 'next-replies' } });
+      expect(axios.get).toHaveBeenCalledTimes(2);
+    });
+
+    test('should propagate a failed request instead of returning an empty leaderboard', async () => {
+      const error = new Error('Wattpad request failed');
+      axios.get.mockRejectedValueOnce(error);
+
+      await expect(fetchWattpadData()).rejects.toThrow(error);
+    });
   });
 
   test('should find the highest points value', () => {

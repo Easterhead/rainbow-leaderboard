@@ -5,6 +5,7 @@ A web-based leaderboard application for tracking reading points in the Rainbow B
 ## Features
 
 - **API-Based Data Collection**: Fetches data from Wattpad's API (all comments on this month's chapter) to track reader points
+  - Comments and replies are fetched in pages of up to 100, Wattpad's maximum page size.
 - **Serverless Backend**: Uses Vercel serverless functions to handle API calls, avoiding CORS issues and keeping API requests server-side
 - **Client-Side Caching**: Implements local storage caching with 10-minute refresh intervals to reduce API calls
 - **Comprehensive Points Detection**: Smart parsing of various point formats in comments using regex patterns
